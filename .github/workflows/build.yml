@@ -18,12 +18,15 @@ jobs:
       - name: 1. 安装依赖包
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex \
-            g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick \
-            lib32readline-dev lib32z1-dev libelf-dev libgnutls28-dev lz4 \
-            libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush \
-            rsync schedtool squashfs-tools xsltproc xxd zip zlib1g-dev \
-            python-is-python3
+          sudo apt-get install -y \
+          bc bison build-essential ccache curl flex \
+          git git-lfs gnupg gperf imagemagick \
+          libelf-dev libgnutls28-dev lz4 \
+          libsdl1.2-dev libssl-dev libxml2 libxml2-utils \
+          lzop pngcrush rsync schedtool squashfs-tools \
+          xsltproc xxd zip zlib1g-dev \
+          python-is-python3 \
+          protobuf-compiler python3-protobuf
 
       - name: 2. 配置Git并安装Repo
         run: |

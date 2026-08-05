@@ -1,0 +1,72 @@
+name: Build LineageOS Emulator
+
+on:
+  workflow_dispatch:  # 手动触发，避免每次提交都构建
+  schedule:
+    - cron: '0 0 * * 0'  # 可选：每周日自动同步源码并构建
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm  # 官方推荐Ubuntu 20.04，22.04兼容性也很好
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [lineage-22.2]  # 可改为lineage-23.2等
+        target: [sdk_phone_arm64]  # 模拟器目标
+
+    steps:
+      - name: 1. 安装依赖包
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex \
+            g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick \
+            lib32readline-dev lib32z1-dev libelf-dev libgnutls28-dev lz4 \
+            libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush \
+            rsync schedtool squashfs-tools xsltproc xxd zip zlib1g-dev \
+            python-is-python3
+
+      - name: 2. 配置Git并安装Repo
+        run: |
+          git config --global user.email "action@github.com"
+          git config --global user.name "GitHub Action"
+          git lfs install
+          mkdir -p ~/bin
+          curl https://storage.googleapis.com/git-repo-downloads/repo > ~/bin/repo
+          chmod a+x ~/bin/repo
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: 3. 初始化并同步源码 (带缓存)
+        run: |
+          mkdir -p ~/android/lineage
+          cd ~/android/lineage
+          repo init -u https://github.com/LineageOS/android.git -b ${{ matrix.branch }} --git-lfs --no-clone-bundle
+          # 使用浅克隆加速 (如果官方manifest支持)
+          # repo sync --current-branch --jobs=4
+          repo sync -j 4
+
+      - name: 4. 开启CCache加速
+        run: |
+          echo 'export USE_CCACHE=1' >> ~/.bashrc
+          echo 'export CCACHE_EXEC=/usr/bin/ccache' >> ~/.bashrc
+          ccache -M 50G
+
+      - name: 5. 设置构建环境并开始编译
+        run: |
+          cd ~/android/lineage
+          source build/envsetup.sh
+          breakfast ${{ matrix.target }} eng
+          mka -j$(nproc)  # 使用所有CPU核心
+
+      - name: 6. 生成AVD专用压缩包 (LineageOS 22+)
+        run: |
+          cd ~/android/lineage
+          source build/envsetup.sh
+          mka emu_img_zip
+          # 查找生成的zip文件
+          find out/target/product -name "sdk-repo-linux-system-images.zip" -exec cp {} ./emulator-image.zip \;
+
+      - name: 7. 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: lineage-emulator-${{ matrix.branch }}-${{ matrix.target }}
+          path: ~/android/lineage/emulator-image.zip
